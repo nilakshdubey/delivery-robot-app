@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0B101B" />
+    <title>Campus Courier · Delivery Console</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Campus Courier home">
+          <span class="brand-mark" aria-hidden="true">CC</span>
+          <span><strong>Campus Courier</strong><small>DELIVERY CONSOLE</small></span>
+        </a>
+        <div class="connection"><span class="pulse"></span><span id="connection-label">Connecting to backend</span></div>
+      </header>
+
+      <section class="intro">
+        <div>
+          <p class="eyebrow">CAMPUS DELIVERY · CONTROL DESK</p>
+          <h1>Prepare a delivery</h1>
+          <p class="lede">Add the recipient reference photo before the rover reaches the drop-off. The rover camera checks the face on arrival.</p>
+        </div>
+        <div class="stage-chip"><span class="dot"></span><span id="rover-stage">Idle</span></div>
+      </section>
+
+      <div class="layout">
+        <section class="panel form-panel" aria-labelledby="prepare-heading">
+          <div class="panel-heading">
+            <div><p class="eyebrow">NEW JOB</p><h2 id="prepare-heading">Delivery details</h2></div>
+            <span class="step-tag">01 / PREPARE</span>
+          </div>
+
+          <div class="location-box">
+            <div class="location-icon" aria-hidden="true">⌖</div>
+            <div class="location-copy">
+              <strong>Location context</strong>
+              <p id="location-status" role="status">Not shared. You can still choose campus locations manually.</p>
+            </div>
+            <button class="button button-secondary button-small" id="location-button" type="button">Share location</button>
+          </div>
+          <p class="hint location-hint">Your location helps provide context only. Choose pickup and drop-off from the campus map list below.</p>
+
+          <form id="delivery-form">
+            <div class="form-grid">
+              <label class="field">
+                <span>Pickup location</span>
+                <select id="pickup-id" name="pickup_id" required><option value="">Loading campus map…</option></select>
+              </label>
+              <label class="field">
+                <span>Drop-off location</span>
+                <select id="drop-id" name="drop_id" required><option value="">Loading campus map…</option></select>
+              </label>
+              <label class="field field-full">
+                <span>Recipient name</span>
+                <input id="recipient-name" name="recipient_name" type="text" placeholder="Name on the delivery" autocomplete="name" required />
+              </label>
+            </div>
+
+            <div class="photo-section">
+              <div class="photo-heading">
+                <div><p class="eyebrow">BEFORE ARRIVAL</p><h3>Recipient reference photo</h3></div>
+                <span class="ready-pill" id="photo-ready"><span class="ready-dot"></span>Photo needed</span>
+              </div>
+              <label class="upload-zone" for="reference-photo" id="upload-zone">
+                <input id="reference-photo" name="reference_photo" type="file" accept="image/*" required />
+                <span class="upload-icon" aria-hidden="true">↑</span>
+                <span class="upload-title">Choose a clear face photo</span>
+                <span class="upload-subtitle">Image files · added to this delivery before it is prepared</span>
+              </label>
+              <div class="preview-card" id="preview-card" hidden>
+                <img id="photo-preview" alt="Preview of recipient reference photo" />
+                <div class="preview-copy"><strong id="photo-name">Reference photo</strong><span>Ready to attach to this job</span></div>
+                <button class="icon-button" type="button" id="remove-photo" aria-label="Remove reference photo">×</button>
+              </div>
+              <p class="hint">The browser sends this photo to the backend for this delivery. The app does not request your phone camera.</p>
+            </div>
+
+            <button class="button button-primary submit-button" id="create-button" type="submit">
+              <span>Prepare delivery</span><span aria-hidden="true">→</span>
+            </button>
+            <button class="button button-secondary retry-button" id="retry-attach" type="button" hidden>Retry photo attachment</button>
+            <p class="form-message" id="form-message" role="status" aria-live="polite"></p>
+          </form>
+        </section>
+
+        <aside class="right-column">
+          <section class="panel scan-panel" aria-labelledby="scan-heading">
+            <div class="panel-heading">
+              <div><p class="eyebrow">DROP-OFF CHECK</p><h2 id="scan-heading">Rover Camera Scan</h2></div>
+              <span class="camera-badge"><span class="camera-dot"></span>ROVER</span>
+            </div>
+            <div class="scan-visual" id="scan-visual" aria-hidden="true">
+              <div class="scan-frame"><span></span><span></span><span></span><span></span><i></i></div>
+              <div class="scan-lines"></div>
+              <div class="scan-orb">⌁</div>
+            </div>
+            <div class="scan-state" role="status" aria-live="polite">
+              <span class="state-indicator" id="scan-indicator"></span>
+              <div><strong id="scan-status">Waiting for Rover Scan</strong><p id="scan-detail">The rover checks the recipient with its camera when it reaches the drop location.</p></div>
+            </div>
+            <p class="privacy-note"><span aria-hidden="true">✳</span> Scan status comes from the rover backend. No phone camera permission is needed.</p>
+            <div class="delivery-picker">
+              <label for="watch-delivery">Watch delivery</label>
+              <select id="watch-delivery"><option value="">No delivery selected</option></select>
+              <span class="hint" id="scan-updated">Status updates automatically.</span>
+            </div>
+          </section>
+
+          <section class="panel jobs-panel" aria-labelledby="jobs-heading">
+            <div class="panel-heading compact-heading">
+              <div><p class="eyebrow">JOB QUEUE</p><h2 id="jobs-heading">Recent deliveries</h2></div>
+              <button class="text-button" id="refresh-jobs" type="button">Refresh ↻</button>
+            </div>
+            <div id="jobs-list" class="jobs-list"><p class="empty-state">Loading delivery jobs…</p></div>
+          </section>
+        </aside>
+      </div>
+      <footer><span>Campus Courier</span><span>ROUTE · PREPARE · VERIFY</span></footer>
+    </main>
+    <script src="/app.js" defer></script>
+  </body>
+</html>
