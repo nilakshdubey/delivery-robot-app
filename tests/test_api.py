@@ -14,8 +14,9 @@ class CampusRobotApiTests(unittest.TestCase):
                 "status": "idle",
                 "stage": "Idle",
                 "battery_percent": 100,
-                "current_waypoint": "main_gate",
+                "current_waypoint": None,
                 "active_delivery": None,
+                "breadcrumb_trail": [],
             }
         )
         self.client = TestClient(app)

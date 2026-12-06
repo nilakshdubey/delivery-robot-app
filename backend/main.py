@@ -7,6 +7,7 @@ from typing import Literal
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
@@ -38,8 +39,11 @@ ROBOT_STATE = {
     "status": "idle",
     "stage": "Idle",
     "battery_percent": 100,
-    "current_waypoint": "main_gate",
+    # None means the rover has not reported its position yet.
+    "current_waypoint": None,
     "active_delivery": None,
+    # The API appends to this only when a telemetry update reports a new point.
+    "breadcrumb_trail": [],
 }
 
 # Jobs and face signatures are kept in memory for this beginner project.
@@ -56,6 +60,19 @@ app = FastAPI(
     title="Campus Delivery Robot API",
     description="Plan routes and view simple robot telemetry.",
     version="1.0.0",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+        "http://127.0.0.1:5500",
+        "http://localhost:5500",
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+    ],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -84,6 +101,7 @@ class DeliveryRequest(BaseModel):
     pickup_id: str
     drop_id: str
     recipient_name: str = Field(min_length=1)
+    created_by: str | None = None
     location_context: dict[str, float] | None = None
 
 
@@ -195,6 +213,12 @@ def list_blocked_edges() -> dict[str, list[list[str]]]:
     return {"blocked_edges": [list(edge) for edge in sorted(BLOCKED_EDGES)]}
 
 
+@app.get("/edges")
+def list_edges() -> list[dict[str, object]]:
+    """Return each campus road and its cost for the dashboard map."""
+    return [dict(road) for road in CAMPUS_DATA["edges"]]
+
+
 @app.get("/robot/status")
 def get_robot_status() -> dict[str, object]:
     """Read the latest in-memory delivery and telemetry values."""
@@ -208,6 +232,9 @@ def update_robot_telemetry(update: TelemetryUpdate) -> dict[str, object]:
     waypoint = changes.get("current_waypoint")
     if waypoint is not None:
         require_waypoint(waypoint)
+        trail = ROBOT_STATE["breadcrumb_trail"]
+        if not trail or trail[-1] != waypoint:
+            trail.append(waypoint)
 
     ROBOT_STATE.update(changes)
     return ROBOT_STATE.copy()
@@ -237,6 +264,7 @@ def create_delivery(request: DeliveryRequest) -> dict[str, object]:
         "pickup_id": request.pickup_id,
         "drop_id": request.drop_id,
         "recipient_name": request.recipient_name,
+        "created_by": request.created_by,
         "path": path,
         "total_weight": total_weight,
         "status": "preparing",
