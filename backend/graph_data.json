@@ -1,0 +1,28 @@
+{
+  "waypoints": [
+    {"id": "main_gate", "name": "Main Gate"},
+    {"id": "library", "name": "Library"},
+    {"id": "student_center", "name": "Student Center"},
+    {"id": "engineering", "name": "Engineering Building"},
+    {"id": "science", "name": "Science Building"},
+    {"id": "cafeteria", "name": "Cafeteria"},
+    {"id": "dorm_a", "name": "Dormitory A"},
+    {"id": "delivery_hub", "name": "Delivery Hub"}
+  ],
+  "edges": [
+    {"from": "main_gate", "to": "library", "weight": 4},
+    {"from": "main_gate", "to": "student_center", "weight": 2},
+    {"from": "library", "to": "student_center", "weight": 1},
+    {"from": "library", "to": "engineering", "weight": 5},
+    {"from": "student_center", "to": "engineering", "weight": 8},
+    {"from": "student_center", "to": "science", "weight": 10},
+    {"from": "student_center", "to": "cafeteria", "weight": 6},
+    {"from": "engineering", "to": "science", "weight": 2},
+    {"from": "engineering", "to": "delivery_hub", "weight": 7},
+    {"from": "science", "to": "cafeteria", "weight": 3},
+    {"from": "science", "to": "dorm_a", "weight": 6},
+    {"from": "cafeteria", "to": "dorm_a", "weight": 2},
+    {"from": "cafeteria", "to": "delivery_hub", "weight": 5},
+    {"from": "dorm_a", "to": "delivery_hub", "weight": 3}
+  ]
+}
