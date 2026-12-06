@@ -14,6 +14,8 @@ const previewCard = document.querySelector("#preview-card");
 const uploadZone = document.querySelector("#upload-zone");
 const watchDelivery = document.querySelector("#watch-delivery");
 const scanState = document.querySelector("#scan-state");
+const campusMap = document.querySelector("#campus-map");
+const mapViewport = document.querySelector("#map-viewport");
 
 const MAP_POINTS = {
   main_gate: [72, 258],
@@ -34,9 +36,19 @@ let waypointData = [];
 let edgeData = [];
 let blockedEdges = new Set();
 let routePreview = null;
+let routeRequestVersion = 0;
 let robotState = null;
+let deliveryData = [];
 let selectedDeliveryId = "";
 let pollTimer = null;
+let mapSelectionMode = "pickup";
+let mapScale = 1;
+let mapTranslateX = 0;
+let mapTranslateY = 0;
+let mapPanStart = null;
+let mapDidPan = false;
+let suppressWaypointClick = false;
+let routePreviewTimer = null;
 
 async function apiRequest(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, options);
@@ -52,6 +64,112 @@ async function apiRequest(path, options = {}) {
 
 function canonicalEdge(first, second) {
   return [first, second].sort().join("::");
+}
+
+function formatDuration(seconds) {
+  const wholeSeconds = Math.max(0, Math.ceil(Number(seconds) || 0));
+  const minutes = Math.floor(wholeSeconds / 60);
+  const remainder = wholeSeconds % 60;
+  return minutes ? `${minutes}m ${String(remainder).padStart(2, "0")}s` : `${remainder}s`;
+}
+
+function estimatedSeconds(route) {
+  // Keep the same simple fallback as backend.eta for older API responses.
+  return Number.isFinite(Number(route.estimated_seconds))
+    ? Number(route.estimated_seconds)
+    : Math.ceil(Number(route.total_weight) * 8 + 30);
+}
+
+function applyMapTransform() {
+  mapViewport.setAttribute("transform", `translate(${mapTranslateX} ${mapTranslateY}) scale(${mapScale})`);
+}
+
+function mapPointFromClient(clientX, clientY) {
+  const point = campusMap.createSVGPoint();
+  point.x = clientX;
+  point.y = clientY;
+  return point.matrixTransform(campusMap.getScreenCTM().inverse());
+}
+
+function clampMapPan() {
+  if (mapScale <= 1) {
+    mapTranslateX = (640 * (1 - mapScale)) / 2;
+    mapTranslateY = (360 * (1 - mapScale)) / 2;
+    return;
+  }
+  mapTranslateX = Math.max(640 * (1 - mapScale), Math.min(0, mapTranslateX));
+  mapTranslateY = Math.max(360 * (1 - mapScale), Math.min(0, mapTranslateY));
+}
+
+function zoomMap(factor, anchorX = 320, anchorY = 180) {
+  const nextScale = Math.max(0.75, Math.min(2.75, mapScale * factor));
+  const ratio = nextScale / mapScale;
+  mapTranslateX = anchorX - (anchorX - mapTranslateX) * ratio;
+  mapTranslateY = anchorY - (anchorY - mapTranslateY) * ratio;
+  mapScale = nextScale;
+  clampMapPan();
+  applyMapTransform();
+}
+
+function resetMapView() {
+  mapScale = 1;
+  mapTranslateX = 0;
+  mapTranslateY = 0;
+  applyMapTransform();
+}
+
+document.querySelector("#zoom-in").addEventListener("click", () => zoomMap(1.2));
+document.querySelector("#zoom-out").addEventListener("click", () => zoomMap(1 / 1.2));
+document.querySelector("#reset-map-view").addEventListener("click", resetMapView);
+
+campusMap.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  const anchor = mapPointFromClient(event.clientX, event.clientY);
+  zoomMap(event.deltaY < 0 ? 1.12 : 1 / 1.12, anchor.x, anchor.y);
+}, { passive: false });
+
+campusMap.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 || event.target.closest(".map-waypoint")) return;
+  const point = mapPointFromClient(event.clientX, event.clientY);
+  mapPanStart = { x: point.x, y: point.y, tx: mapTranslateX, ty: mapTranslateY };
+  mapDidPan = false;
+  campusMap.setPointerCapture(event.pointerId);
+});
+
+campusMap.addEventListener("pointermove", (event) => {
+  if (!mapPanStart) return;
+  const point = mapPointFromClient(event.clientX, event.clientY);
+  const dx = point.x - mapPanStart.x;
+  const dy = point.y - mapPanStart.y;
+  if (Math.abs(dx) + Math.abs(dy) > 3) mapDidPan = true;
+  mapTranslateX = mapPanStart.tx + dx;
+  mapTranslateY = mapPanStart.ty + dy;
+  clampMapPan();
+  applyMapTransform();
+});
+
+function finishMapPan() {
+  if (!mapPanStart) return;
+  mapPanStart = null;
+  if (mapDidPan) {
+    suppressWaypointClick = true;
+    window.setTimeout(() => { suppressWaypointClick = false; }, 0);
+  }
+}
+campusMap.addEventListener("pointerup", finishMapPan);
+campusMap.addEventListener("pointercancel", finishMapPan);
+
+for (const button of document.querySelectorAll(".mode-button")) {
+  button.addEventListener("click", () => {
+    mapSelectionMode = button.dataset.mode;
+    for (const candidate of document.querySelectorAll(".mode-button")) {
+      const active = candidate === button;
+      candidate.classList.toggle("active", active);
+      candidate.setAttribute("aria-pressed", String(active));
+    }
+    const label = mapSelectionMode === "pickup" ? "Pickup" : "Drop-off";
+    document.querySelector("#map-selection-status").textContent = `Click a waypoint to set ${label}. Drag to pan; use the wheel or controls to zoom.`;
+  });
 }
 
 function setTheme(theme) {
@@ -192,12 +310,36 @@ function drawMap() {
   const selected = new Set([pickupSelect.value, dropSelect.value].filter(Boolean));
   for (const point of waypointData) {
     const [cx, cy] = MAP_POINTS[point.id] || [0, 0];
-    const group = svgElement("g", { class: `map-waypoint ${selected.has(point.id) ? "selected" : ""}` });
+    const group = svgElement("g", {
+      class: `map-waypoint ${selected.has(point.id) ? "selected" : ""}`,
+      role: "button",
+      tabindex: "0",
+      "aria-label": `${point.name}. Click to set ${mapSelectionMode === "pickup" ? "pickup" : "drop-off"}.`,
+    });
+    const roadDetails = edgeData
+      .filter((edge) => edge.from === point.id || edge.to === point.id)
+      .map((edge) => {
+        const other = edge.from === point.id ? edge.to : edge.from;
+        const state = blockedEdges.has(canonicalEdge(edge.from, edge.to)) ? "blocked" : "open";
+        return `${waypointName(other)}: ${edge.weight} units, ${state}`;
+      });
+    const tooltip = svgElement("title");
+    tooltip.textContent = `${point.name}\nConnected roads: ${roadDetails.join("; ") || "none"}`;
+    group.append(tooltip);
     if (selected.has(point.id)) group.append(svgElement("circle", { cx, cy, r: 13, class: "waypoint-halo" }));
     group.append(svgElement("circle", { cx, cy, r: 6 }));
     const label = svgElement("text", { x: cx + 10, y: cy - 9 });
     label.textContent = point.name;
     group.append(label);
+    group.addEventListener("click", () => {
+      if (!suppressWaypointClick) selectWaypoint(point.id);
+    });
+    group.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectWaypoint(point.id);
+      }
+    });
     document.querySelector("#map-waypoints").append(group);
   }
 
@@ -213,6 +355,36 @@ function drawMap() {
   }
 }
 
+function selectWaypoint(waypointId) {
+  if (mapSelectionMode === "pickup") pickupSelect.value = waypointId;
+  else dropSelect.value = waypointId;
+  const label = mapSelectionMode === "pickup" ? "Pickup" : "Drop-off";
+  document.querySelector("#map-selection-status").textContent = `${label} set to ${waypointName(waypointId)}. Click another waypoint or change selection mode.`;
+  routePreview = null;
+  updateCreateButton();
+  drawMap();
+  scheduleRoutePreview();
+}
+
+function scheduleRoutePreview() {
+  routeRequestVersion += 1;
+  if (routePreviewTimer) clearTimeout(routePreviewTimer);
+  routePreview = null;
+  if (!pickupSelect.value || !dropSelect.value) {
+    document.querySelector("#route-summary").textContent = "Choose pickup and drop-off, then preview a route.";
+    document.querySelector("#route-eta").textContent = "";
+    document.querySelector("#route-cost").textContent = "";
+    drawMap();
+    updateCreateButton();
+    return;
+  }
+  document.querySelector("#route-summary").textContent = "Updating route for current road conditions…";
+  document.querySelector("#route-eta").textContent = "";
+  document.querySelector("#route-cost").textContent = "";
+  drawMap();
+  routePreviewTimer = window.setTimeout(previewRoute, 180);
+}
+
 async function previewRoute() {
   const start = pickupSelect.value;
   const destination = dropSelect.value;
@@ -220,28 +392,36 @@ async function previewRoute() {
     setFormMessage("Choose both pickup and drop-off waypoints before previewing.", "error");
     return;
   }
+  const requestVersion = ++routeRequestVersion;
   try {
-    routePreview = await apiRequest("/routes/shortest", {
+    const result = await apiRequest("/routes/shortest", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ start, destination }),
     });
+    if (requestVersion !== routeRequestVersion) return;
+    routePreview = result;
     document.querySelector("#route-summary").textContent = routePreview.path.map(waypointName).join(" → ");
+    document.querySelector("#route-eta").textContent = `Est. ~${formatDuration(estimatedSeconds(routePreview))}`;
     document.querySelector("#route-cost").textContent = `${routePreview.total_weight} units`;
     drawMap();
+    updateCreateButton();
     setFormMessage("Route preview uses the currently open campus edges.", "success");
   } catch (error) {
+    if (requestVersion !== routeRequestVersion) return;
     routePreview = null;
     document.querySelector("#route-summary").textContent = error.message;
+    document.querySelector("#route-eta").textContent = "";
     document.querySelector("#route-cost").textContent = "";
     drawMap();
+    updateCreateButton();
     setFormMessage(`Route preview failed: ${error.message}`, "error");
   }
 }
 
 document.querySelector("#preview-route").addEventListener("click", previewRoute);
-pickupSelect.addEventListener("change", () => { routePreview = null; drawMap(); });
-dropSelect.addEventListener("change", () => { routePreview = null; drawMap(); });
+pickupSelect.addEventListener("change", () => { routePreview = null; drawMap(); updateCreateButton(); scheduleRoutePreview(); });
+dropSelect.addEventListener("change", () => { routePreview = null; drawMap(); updateCreateButton(); scheduleRoutePreview(); });
 
 function renderBlockedEdges() {
   const list = document.querySelector("#blocked-edge-list");
@@ -272,6 +452,7 @@ function renderBlockedEdges() {
         if (checkbox.checked) blockedEdges.add(key);
         else blockedEdges.delete(key);
         routePreview = null;
+        updateCreateButton();
         renderBlockedEdges();
         drawMap();
         if (pickupSelect.value && dropSelect.value) await previewRoute();
@@ -294,6 +475,7 @@ async function refreshEdges() {
     edgeData = edges;
     blockedEdges = new Set(blocked.blocked_edges.map(([a, b]) => canonicalEdge(a, b)));
     renderBlockedEdges();
+    scheduleRoutePreview();
   } catch (error) {
     setFormMessage(`Could not refresh road closures: ${error.message}`, "error");
   }
@@ -331,7 +513,8 @@ document.querySelector("#remove-photo").addEventListener("click", () => {
 
 function updateCreateButton() {
   const recipient = document.querySelector("#recipient-name").value.trim();
-  document.querySelector("#create-delivery").disabled = !(pickupSelect.value && dropSelect.value && recipient && photoInput.files.length > 0 && account);
+  const validRoute = routePreview && pickupSelect.value !== dropSelect.value;
+  document.querySelector("#create-delivery").disabled = !(pickupSelect.value && dropSelect.value && recipient && photoInput.files.length > 0 && account && validRoute);
 }
 pickupSelect.addEventListener("change", updateCreateButton);
 dropSelect.addEventListener("change", updateCreateButton);
@@ -402,6 +585,10 @@ document.querySelector("#create-delivery").addEventListener("click", async () =>
       return;
     }
     routePreview = { path: delivery.path, total_weight: delivery.total_weight };
+    routePreview.estimated_seconds = delivery.estimated_seconds;
+    document.querySelector("#route-summary").textContent = routePreview.path.map(waypointName).join(" → ");
+    document.querySelector("#route-eta").textContent = `Est. ~${formatDuration(estimatedSeconds(routePreview))}`;
+    document.querySelector("#route-cost").textContent = `${routePreview.total_weight} units`;
     drawMap();
     await refreshJobs();
     selectDelivery(delivery.delivery_id);
@@ -468,10 +655,13 @@ function renderJobs(jobs) {
     recipient.textContent = job.recipient_name;
     const details = document.createElement("span");
     details.textContent = `${job.delivery_id} · ${waypointName(job.pickup_id)} → ${waypointName(job.drop_id)} · @${job.created_by || "unknown"}`;
+    const eta = document.createElement("span");
+    eta.className = "job-eta";
+    eta.textContent = `Est. ~${formatDuration(estimatedSeconds(job))} · ${job.total_weight} units`;
     const status = document.createElement("span");
     status.className = `job-status ${job.reference_face_ready ? "ready" : ""}`;
     status.textContent = job.reference_face_ready ? "PHOTO READY" : "PHOTO NEEDED";
-    copy.append(recipient, details);
+    copy.append(recipient, details, eta);
     row.append(mark, copy, status);
     row.addEventListener("click", () => selectDelivery(job.delivery_id));
     row.addEventListener("keydown", (event) => {
@@ -485,7 +675,10 @@ function renderJobs(jobs) {
 }
 
 async function refreshJobs() {
-  try { renderJobs(await apiRequest("/deliveries")); }
+  try {
+    deliveryData = await apiRequest("/deliveries");
+    renderJobs(deliveryData);
+  }
   catch (error) {
     const message = document.createElement("p");
     message.className = "empty-state";
@@ -557,7 +750,10 @@ function renderTelemetry(state) {
   document.querySelector("#battery-level").textContent = battery === null ? "—" : String(battery);
   document.querySelector("#battery-bar").style.width = `${Math.max(0, Math.min(100, battery || 0))}%`;
   document.querySelector("#active-delivery").textContent = state.active_delivery || "None";
-  document.querySelector("#active-delivery-note").textContent = state.active_delivery ? "Reported by rover backend" : "No active job reported";
+  const activeJob = deliveryData.find((job) => job.delivery_id === state.active_delivery);
+  document.querySelector("#active-delivery-note").textContent = activeJob
+    ? `Est. ~${formatDuration(estimatedSeconds(activeJob))} · ${activeJob.total_weight} units`
+    : state.active_delivery ? "Reported by rover backend" : "No active job reported";
   const trail = Array.isArray(state.breadcrumb_trail) ? state.breadcrumb_trail : [];
   document.querySelector("#breadcrumb-count").textContent = String(trail.length);
   document.querySelector("#trail-updated").textContent = `Refreshed ${new Date().toLocaleTimeString()}`;

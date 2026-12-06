@@ -63,13 +63,26 @@
             <div><p class="eyebrow">CAMPUS GRAPH</p><h2>Route & rover position</h2></div>
             <span class="map-legend"><i class="legend-line route"></i>Route <i class="legend-line trail"></i>Breadcrumb <i class="legend-line blocked"></i>Blocked</span>
           </div>
+          <div class="map-toolbar">
+            <div class="selection-modes" role="group" aria-label="Choose what a map click selects">
+              <span>Map click sets</span>
+              <button class="mode-button active" type="button" data-mode="pickup" aria-pressed="true">Set Pickup</button>
+              <button class="mode-button" type="button" data-mode="drop" aria-pressed="false">Set Drop-off</button>
+            </div>
+            <div class="zoom-controls" role="group" aria-label="Map zoom controls">
+              <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+              <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+              <button type="button" id="reset-map-view">Reset View</button>
+            </div>
+          </div>
+          <p class="map-help" id="map-selection-status">Click a waypoint to set Pickup. Drag to pan; use the wheel or controls to zoom.</p>
           <div class="map-wrap">
             <svg id="campus-map" viewBox="0 0 640 360" role="img" aria-label="Schematic campus map with roads and waypoint positions">
-              <g id="map-roads"></g><g id="map-trail"></g><g id="map-route"></g><g id="map-blocked"></g><g id="map-waypoints"></g><g id="map-rover"></g>
+              <g id="map-viewport"><g id="map-roads"></g><g id="map-trail"></g><g id="map-route"></g><g id="map-blocked"></g><g id="map-waypoints"></g><g id="map-rover"></g></g>
             </svg>
             <div class="map-key"><span><i class="key-point rover"></i>Rover position</span><span><i class="key-point selected"></i>Selected waypoint</span></div>
           </div>
-          <div class="route-result" id="route-result"><span class="result-icon">↗</span><span id="route-summary">Choose pickup and drop-off, then preview a route.</span><span id="route-cost" class="route-cost"></span></div>
+          <div class="route-result" id="route-result"><span class="result-icon">↗</span><span id="route-summary">Choose pickup and drop-off, then preview a route.</span><span id="route-eta" class="route-eta"></span><span id="route-cost" class="route-cost"></span></div>
         </article>
 
         <aside class="panel telemetry-panel">

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
 from backend.dijkstra import find_shortest_path
+from backend.eta import estimate_delivery_seconds
 
 
 # Locate the sample map relative to this file, so the server can start from
@@ -186,7 +187,11 @@ def shortest_route(request: RouteRequest) -> dict[str, object]:
         raise HTTPException(status_code=404, detail="No open route connects those waypoints")
 
     path, total_weight = result
-    return {"path": path, "total_weight": total_weight}
+    return {
+        "path": path,
+        "total_weight": total_weight,
+        "estimated_seconds": estimate_delivery_seconds(total_weight),
+    }
 
 
 @app.post("/edges/block")
@@ -267,6 +272,7 @@ def create_delivery(request: DeliveryRequest) -> dict[str, object]:
         "created_by": request.created_by,
         "path": path,
         "total_weight": total_weight,
+        "estimated_seconds": estimate_delivery_seconds(total_weight),
         "status": "preparing",
         "reference_face_ready": False,
         "scan_status": "waiting",
