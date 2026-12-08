@@ -238,6 +238,7 @@ function showPermissionStep(step) {
   document.querySelector("#photos-permission-actions").hidden = locationStep;
 }
 function finishPermissionFlow() {
+  account.photosPermission = permissionState.photos;
   account.permissions = permissionState;
   if (permissionState.locationContext) account.location_context = permissionState.locationContext;
   if (onboardingPhoto) account.reference_photo = permissionState.photoData || "";
@@ -261,8 +262,8 @@ document.querySelector("#allow-location").addEventListener("click", () => {
   navigator.geolocation.getCurrentPosition(({coords}) => done("granted", {latitude:Number(coords.latitude.toFixed(5)), longitude:Number(coords.longitude.toFixed(5))}), (error) => done(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable"), {timeout:10000, maximumAge:60000});
 });
 document.querySelector("#skip-location").addEventListener("click", () => { permissionState.location = "skipped"; locationContext = null; savePermissions(); showPermissionStep("photos"); });
-document.querySelector("#onboarding-photo").addEventListener("change", (event) => { onboardingPhoto = event.target.files[0] || null; permissionState.photos = onboardingPhoto ? "granted" : "skipped"; permissionState.photoName = onboardingPhoto?.name || ""; if (onboardingPhoto) { const reader = new FileReader(); reader.onload = () => { permissionState.photoData = String(reader.result || ""); photoInput.files = event.target.files; updatePhotoPreview(onboardingPhoto); finishPermissionFlow(); }; reader.onerror = () => { permissionState.photos = "unavailable"; finishPermissionFlow(); }; reader.readAsDataURL(onboardingPhoto); } else finishPermissionFlow(); });
-document.querySelector("#skip-photos").addEventListener("click", () => { permissionState.photos = "skipped"; finishPermissionFlow(); });
+document.querySelector("#allow-photos").addEventListener("click", () => { permissionState.photos = "granted"; permissionState.photoName = ""; permissionState.photoData = ""; onboardingPhoto = null; finishPermissionFlow(); });
+document.querySelector("#skip-photos").addEventListener("click", () => { permissionState.photos = "skipped"; permissionState.photoName = ""; permissionState.photoData = ""; onboardingPhoto = null; finishPermissionFlow(); });
 document.querySelector("#update-permissions").addEventListener("click", () => beginPermissionFlow(true));
 document.querySelector("#create-tab").addEventListener("click", () => selectAuthMode("create"));
 document.querySelector("#login-tab").addEventListener("click", () => selectAuthMode("login"));
@@ -585,7 +586,18 @@ function updatePhotoPreview(file) {
   setPhotoReady(true);
   updateCreateButton();
 }
-photoInput.addEventListener("change", () => updatePhotoPreview(photoInput.files[0]));
+photoInput.addEventListener("change", () => {
+  const photo = photoInput.files[0];
+  updatePhotoPreview(photo);
+  if (!photo || !account) return;
+  permissionState.photos = "granted";
+  permissionState.photoName = photo.name;
+  account.photosPermission = "granted";
+  account.permissions = permissionState;
+  savedAccounts[account.username] = account;
+  try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)); } catch {}
+  saveAccounts(); savePermissions(); refreshPermissionSummary();
+});
 document.querySelector("#remove-photo").addEventListener("click", () => {
   photoInput.value = "";
   updatePhotoPreview(null);
