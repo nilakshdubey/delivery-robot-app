@@ -1,6 +1,7 @@
 const API_BASE = "http://127.0.0.1:8000";
 const ACCOUNT_KEY = "campusCourier.account";
 const THEME_KEY = "campusCourier.theme";
+const PERMISSIONS_KEY = "campusCourier.permissions";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const accountGate = document.querySelector("#account-gate");
@@ -49,6 +50,9 @@ let mapPanStart = null;
 let mapDidPan = false;
 let suppressWaypointClick = false;
 let routePreviewTimer = null;
+let permissionState = { location: "not-asked", photos: "not-asked" };
+let onboardingPhoto = null;
+let permissionReturnToDashboard = false;
 
 async function apiRequest(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, options);
@@ -200,6 +204,45 @@ function showAccountGate() {
   document.querySelector("#account-username").focus();
 }
 
+function savePermissions() { try { localStorage.setItem(PERMISSIONS_KEY, JSON.stringify(permissionState)); } catch {} }
+function refreshPermissionSummary() {
+  const label = (value) => ({ granted: "Allowed", denied: "Denied", skipped: "Skipped", unavailable: "Unavailable", "not-asked": "Not set" })[value] || "Not set";
+  const summary = document.querySelector("#permission-status-summary");
+  if (summary) summary.textContent = `Location: ${label(permissionState.location)} · Photos: ${label(permissionState.photos)}${permissionState.photoName ? ` · Reference selected: ${permissionState.photoName}` : ""}`;
+}
+function showPermissionStep(step) {
+  accountForm.hidden = true;
+  const panel = document.querySelector("#permission-step"); panel.hidden = false;
+  const locationStep = step === "location";
+  document.querySelector("#permission-counter").textContent = locationStep ? "STEP 1 OF 2" : "STEP 2 OF 2";
+  document.querySelector("#permission-title").textContent = locationStep ? "Share delivery location context?" : "Allow device photos for face recognition?";
+  document.querySelector("#permission-copy").textContent = locationStep ? "Your location is used only as optional delivery context. Campus pickup and drop-off are still selected manually." : "Choose a recipient reference photo from your device. The app will not open a live camera stream.";
+  document.querySelector("#location-permission-actions").hidden = !locationStep;
+  document.querySelector("#photos-permission-actions").hidden = locationStep;
+}
+function finishPermissionFlow() {
+  savePermissions(); refreshPermissionSummary();
+  document.querySelector("#permission-step").hidden = true;
+  if (permissionReturnToDashboard) { permissionReturnToDashboard = false; document.querySelector("#account-settings").hidden = false; return; }
+  try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)); } catch {}
+  enterDashboard(account);
+}
+function beginPermissionFlow(returnToDashboard = false) {
+  permissionReturnToDashboard = returnToDashboard;
+  if (returnToDashboard) document.querySelector("#account-settings").hidden = true;
+  document.querySelector("#permission-step").hidden = false;
+  showPermissionStep("location");
+}
+document.querySelector("#allow-location").addEventListener("click", () => {
+  const done = (status, context = null) => { permissionState.location = status; locationContext = context; savePermissions(); showPermissionStep("photos"); };
+  if (!navigator.geolocation) { done("unavailable"); return; }
+  navigator.geolocation.getCurrentPosition(({coords}) => done("granted", {latitude:Number(coords.latitude.toFixed(5)), longitude:Number(coords.longitude.toFixed(5))}), (error) => done(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable"), {timeout:10000, maximumAge:60000});
+});
+document.querySelector("#skip-location").addEventListener("click", () => { permissionState.location = "skipped"; locationContext = null; savePermissions(); showPermissionStep("photos"); });
+document.querySelector("#onboarding-photo").addEventListener("change", (event) => { onboardingPhoto = event.target.files[0] || null; permissionState.photos = onboardingPhoto ? "granted" : "skipped"; permissionState.photoName = onboardingPhoto?.name || ""; document.querySelector("#onboarding-photo-name").textContent = onboardingPhoto ? `Selected: ${onboardingPhoto.name}` : ""; savePermissions(); if (onboardingPhoto) { photoInput.files = event.target.files; updatePhotoPreview(onboardingPhoto); } finishPermissionFlow(); });
+document.querySelector("#skip-photos").addEventListener("click", () => { permissionState.photos = "skipped"; finishPermissionFlow(); });
+document.querySelector("#update-permissions").addEventListener("click", () => beginPermissionFlow(true));
+
 function enterDashboard(savedAccount) {
   account = savedAccount;
   accountGate.hidden = true;
@@ -207,12 +250,14 @@ function enterDashboard(savedAccount) {
   document.querySelector("#account-handle").textContent = `@${account.username}`;
   document.querySelector("#account-avatar").textContent = (account.display_name || account.username).slice(0, 1).toUpperCase();
   document.querySelector("#account-menu-button").title = account.display_name || account.username;
+  refreshPermissionSummary();
   startDashboard();
 }
 
 function restoreAccount() {
   let savedAccount = null;
   try { savedAccount = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || "null"); } catch { savedAccount = null; }
+  try { permissionState = JSON.parse(localStorage.getItem(PERMISSIONS_KEY) || "null") || permissionState; } catch {}
   if (savedAccount && typeof savedAccount.username === "string") enterDashboard(savedAccount);
   else showAccountGate();
 }
@@ -227,21 +272,21 @@ accountForm.addEventListener("submit", (event) => {
     return;
   }
   const newAccount = { username, display_name: displayName };
-  try {
-    localStorage.setItem(ACCOUNT_KEY, JSON.stringify(newAccount));
-  } catch {
-    error.textContent = "This browser could not save your account. Check local storage settings and try again.";
-    return;
-  }
   error.textContent = "";
-  enterDashboard(newAccount);
+  account = newAccount;
+  beginPermissionFlow(false);
 });
 
-document.querySelector("#account-menu-button").addEventListener("click", () => {
+document.querySelector("#account-signout").addEventListener("click", () => {
   try { localStorage.removeItem(ACCOUNT_KEY); } catch { /* Continue to account setup. */ }
   accountForm.reset();
   document.querySelector("#account-error").textContent = "";
   showAccountGate();
+});
+document.querySelector("#account-menu-button").addEventListener("click", () => {
+  const settings = document.querySelector("#account-settings");
+  settings.hidden = !settings.hidden;
+  refreshPermissionSummary();
 });
 
 function setFormMessage(message, tone = "") {

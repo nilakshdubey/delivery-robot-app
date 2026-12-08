@@ -324,3 +324,13 @@ html[data-theme="light"] .account-gate { background: rgba(220, 228, 239, .83); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+
+/* Sequential onboarding permissions and account settings */
+.permission-step { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border-soft); }
+.permission-step h2, .account-settings h2 { margin: 0 0 8px; color: var(--text-strong); font: 600 20px var(--display); }
+.permission-step .muted { margin-bottom: 16px; }
+.permission-actions { display: grid; gap: 9px; }
+.permission-actions [type="file"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+.photo-permission-button { cursor: pointer; }
+.account-settings { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+@media (max-width: 560px) { .account-settings { align-items: flex-start; flex-direction: column; } }

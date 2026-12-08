@@ -22,12 +22,18 @@
             <input id="account-username" name="username" type="text" minlength="3" maxlength="20" autocomplete="username" placeholder="e.g. campus.rider" required />
           </label>
           <p class="field-hint">3–20 characters: letters, numbers, dots, underscores, or hyphens.</p>
-          <label class="field" for="account-display-name">Display name <span class="optional">Optional</span>
+          <label class="field" for="account-display-name">Nickname
             <input id="account-display-name" name="display_name" type="text" maxlength="40" autocomplete="name" placeholder="How should we greet you?" />
           </label>
           <p id="account-error" class="form-error" role="alert"></p>
-          <button class="button button-primary" type="submit">Create account <span aria-hidden="true">→</span></button>
+          <button class="button button-primary" type="submit">Continue <span aria-hidden="true">→</span></button>
         </form>
+        <section id="permission-step" class="permission-step" hidden aria-live="polite">
+          <p class="eyebrow" id="permission-counter">STEP 1 OF 2</p>
+          <h2 id="permission-title"></h2><p class="muted" id="permission-copy"></p>
+          <div id="location-permission-actions" class="permission-actions" hidden><button id="allow-location" class="button button-primary" type="button">Allow Location</button><button id="skip-location" class="button button-secondary" type="button">Skip / Not Now</button></div>
+          <div id="photos-permission-actions" class="permission-actions" hidden><label class="button button-primary photo-permission-button" for="onboarding-photo">Choose a Photo</label><input id="onboarding-photo" type="file" accept="image/*" /><button id="skip-photos" class="button button-secondary" type="button">Skip / Not Now</button><p id="onboarding-photo-name" class="field-hint"></p></div>
+        </section>
         <p class="account-footnote">Your account stays in this browser on this device.</p>
       </div>
     </section>
@@ -41,7 +47,7 @@
         <div class="header-actions">
           <span class="connection"><span class="pulse" id="connection-pulse"></span><span id="connection-label">Connecting</span></span>
           <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light mode"><span id="theme-icon" aria-hidden="true">☼</span><span id="theme-label">Light mode</span></button>
-          <div class="account-menu"><span class="account-avatar" id="account-avatar" aria-hidden="true">U</span><span id="account-handle">@username</span><button id="account-menu-button" class="account-button" type="button">Switch Account / Sign Out</button></div>
+          <div class="account-menu"><span class="account-avatar" id="account-avatar" aria-hidden="true">U</span><span id="account-handle">@username</span><button id="account-menu-button" class="account-button" type="button">Account &amp; permissions</button><button id="account-signout" class="account-button" type="button">Sign out</button></div>
         </div>
       </header>
 
@@ -49,6 +55,7 @@
         <div><p class="eyebrow">CAMPUS DELIVERY · LIVE OPERATIONS</p><h1>Rover dashboard</h1><p class="muted">Plan routes, prepare a recipient reference, and follow telemetry reported by the rover.</p></div>
         <div class="stage-chip"><span class="stage-dot" id="stage-dot"></span><span><small>ROVER STAGE</small><strong id="rover-stage">Idle</strong></span></div>
       </section>
+      <section id="account-settings" class="panel account-settings" hidden><div><p class="eyebrow">ACCOUNT SETTINGS</p><h2>Permissions</h2><p id="permission-status-summary" class="muted"></p></div><button id="update-permissions" class="button button-secondary" type="button">Update permissions</button></section>
 
       <section class="stats-row" aria-label="Live rover telemetry">
         <article class="stat-card"><span class="stat-label">CURRENT WAYPOINT</span><strong id="current-waypoint" class="stat-value">—</strong><span class="stat-note" id="telemetry-seen">Waiting for backend</span></article>
