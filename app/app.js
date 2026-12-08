@@ -53,6 +53,8 @@ let routePreviewTimer = null;
 let permissionState = { location: "not-asked", photos: "not-asked" };
 let onboardingPhoto = null;
 let permissionReturnToDashboard = false;
+let authMode = "create";
+let savedAccounts = {};
 
 async function apiRequest(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, options);
@@ -201,10 +203,25 @@ function showAccountGate() {
   account = null;
   dashboard.hidden = true;
   accountGate.hidden = false;
+  document.querySelector("#permission-modal").hidden = true;
   document.querySelector("#account-username").focus();
 }
 
 function savePermissions() { try { localStorage.setItem(PERMISSIONS_KEY, JSON.stringify(permissionState)); } catch {} }
+function saveAccounts() { try { localStorage.setItem("campusCourier.accounts", JSON.stringify(savedAccounts)); return true; } catch { return false; } }
+function selectAuthMode(mode) {
+  authMode = mode;
+  const create = mode === "create";
+  document.querySelector("#create-tab").classList.toggle("active", create);
+  document.querySelector("#login-tab").classList.toggle("active", !create);
+  document.querySelector("#create-tab").setAttribute("aria-selected", String(create));
+  document.querySelector("#login-tab").setAttribute("aria-selected", String(!create));
+  document.querySelector("#nickname-field").hidden = !create;
+  document.querySelector("#account-display-name").required = false;
+  document.querySelector("#auth-submit").innerHTML = `${create ? "Create Account" : "Log In"} <span aria-hidden="true">→</span>`;
+  document.querySelector("#auth-switch-hint").hidden = true;
+  document.querySelector("#account-error").textContent = "";
+}
 function refreshPermissionSummary() {
   const label = (value) => ({ granted: "Allowed", denied: "Denied", skipped: "Skipped", unavailable: "Unavailable", "not-asked": "Not set" })[value] || "Not set";
   const summary = document.querySelector("#permission-status-summary");
@@ -221,8 +238,13 @@ function showPermissionStep(step) {
   document.querySelector("#photos-permission-actions").hidden = locationStep;
 }
 function finishPermissionFlow() {
+  account.permissions = permissionState;
+  if (permissionState.locationContext) account.location_context = permissionState.locationContext;
+  if (onboardingPhoto) account.reference_photo = permissionState.photoData || "";
+  savedAccounts[account.username] = account;
+  saveAccounts();
   savePermissions(); refreshPermissionSummary();
-  document.querySelector("#permission-step").hidden = true;
+  document.querySelector("#permission-modal").hidden = true;
   if (permissionReturnToDashboard) { permissionReturnToDashboard = false; document.querySelector("#account-settings").hidden = false; return; }
   try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)); } catch {}
   enterDashboard(account);
@@ -230,18 +252,22 @@ function finishPermissionFlow() {
 function beginPermissionFlow(returnToDashboard = false) {
   permissionReturnToDashboard = returnToDashboard;
   if (returnToDashboard) document.querySelector("#account-settings").hidden = true;
-  document.querySelector("#permission-step").hidden = false;
+  document.querySelector("#permission-modal").hidden = false;
   showPermissionStep("location");
 }
 document.querySelector("#allow-location").addEventListener("click", () => {
-  const done = (status, context = null) => { permissionState.location = status; locationContext = context; savePermissions(); showPermissionStep("photos"); };
+  const done = (status, context = null) => { permissionState.location = status; permissionState.locationContext = context; locationContext = context; savePermissions(); showPermissionStep("photos"); };
   if (!navigator.geolocation) { done("unavailable"); return; }
   navigator.geolocation.getCurrentPosition(({coords}) => done("granted", {latitude:Number(coords.latitude.toFixed(5)), longitude:Number(coords.longitude.toFixed(5))}), (error) => done(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable"), {timeout:10000, maximumAge:60000});
 });
 document.querySelector("#skip-location").addEventListener("click", () => { permissionState.location = "skipped"; locationContext = null; savePermissions(); showPermissionStep("photos"); });
-document.querySelector("#onboarding-photo").addEventListener("change", (event) => { onboardingPhoto = event.target.files[0] || null; permissionState.photos = onboardingPhoto ? "granted" : "skipped"; permissionState.photoName = onboardingPhoto?.name || ""; document.querySelector("#onboarding-photo-name").textContent = onboardingPhoto ? `Selected: ${onboardingPhoto.name}` : ""; savePermissions(); if (onboardingPhoto) { photoInput.files = event.target.files; updatePhotoPreview(onboardingPhoto); } finishPermissionFlow(); });
+document.querySelector("#onboarding-photo").addEventListener("change", (event) => { onboardingPhoto = event.target.files[0] || null; permissionState.photos = onboardingPhoto ? "granted" : "skipped"; permissionState.photoName = onboardingPhoto?.name || ""; if (onboardingPhoto) { const reader = new FileReader(); reader.onload = () => { permissionState.photoData = String(reader.result || ""); photoInput.files = event.target.files; updatePhotoPreview(onboardingPhoto); finishPermissionFlow(); }; reader.onerror = () => { permissionState.photos = "unavailable"; finishPermissionFlow(); }; reader.readAsDataURL(onboardingPhoto); } else finishPermissionFlow(); });
 document.querySelector("#skip-photos").addEventListener("click", () => { permissionState.photos = "skipped"; finishPermissionFlow(); });
 document.querySelector("#update-permissions").addEventListener("click", () => beginPermissionFlow(true));
+document.querySelector("#create-tab").addEventListener("click", () => selectAuthMode("create"));
+document.querySelector("#login-tab").addEventListener("click", () => selectAuthMode("login"));
+document.querySelector("#switch-to-create").addEventListener("click", () => selectAuthMode("create"));
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !document.querySelector("#permission-modal").hidden) { event.preventDefault(); (document.querySelector("#location-permission-actions").hidden ? document.querySelector("#skip-photos") : document.querySelector("#skip-location")).click(); } });
 
 function enterDashboard(savedAccount) {
   account = savedAccount;
@@ -257,7 +283,10 @@ function enterDashboard(savedAccount) {
 function restoreAccount() {
   let savedAccount = null;
   try { savedAccount = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || "null"); } catch { savedAccount = null; }
-  try { permissionState = JSON.parse(localStorage.getItem(PERMISSIONS_KEY) || "null") || permissionState; } catch {}
+  try { savedAccounts = JSON.parse(localStorage.getItem("campusCourier.accounts") || "{}") || {}; } catch { savedAccounts = {}; }
+  if (savedAccount?.username && !savedAccounts[savedAccount.username]) savedAccounts[savedAccount.username] = savedAccount;
+  if (savedAccount?.permissions) permissionState = savedAccount.permissions;
+  else try { permissionState = JSON.parse(localStorage.getItem(PERMISSIONS_KEY) || "null") || permissionState; } catch {}
   if (savedAccount && typeof savedAccount.username === "string") enterDashboard(savedAccount);
   else showAccountGate();
 }
@@ -267,13 +296,19 @@ accountForm.addEventListener("submit", (event) => {
   const error = document.querySelector("#account-error");
   const username = document.querySelector("#account-username").value.trim().toLowerCase();
   const displayName = document.querySelector("#account-display-name").value.trim();
+  const accounts = Object.fromEntries(Object.entries(savedAccounts).map(([key,value]) => [key.toLowerCase(), value]));
   if (!/^[a-z0-9._-]{3,20}$/.test(username)) {
     error.textContent = "Use 3–20 characters: letters, numbers, dots, underscores, or hyphens.";
     return;
   }
-  const newAccount = { username, display_name: displayName };
+  if (authMode === "create" && accounts[username]) { error.textContent = "That username is already taken on this device. Try logging in."; return; }
+  if (authMode === "login" && !accounts[username]) { error.textContent = "No saved account with that username."; document.querySelector("#auth-switch-hint").hidden = false; return; }
+  const newAccount = authMode === "create" ? { username, display_name: displayName, permissions: { location: "not-asked", photos: "not-asked" } } : accounts[username];
+  if (authMode === "create") { savedAccounts[username] = newAccount; if (!saveAccounts()) { error.textContent = "Could not save account in this browser."; return; } }
   error.textContent = "";
   account = newAccount;
+  permissionState = account.permissions || { location: "not-asked", photos: "not-asked" };
+  document.querySelector("#account-display-name").value = account.display_name || "";
   beginPermissionFlow(false);
 });
 

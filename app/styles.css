@@ -326,11 +326,22 @@ html[data-theme="light"] .account-gate { background: rgba(220, 228, 239, .83); }
 }
 
 /* Sequential onboarding permissions and account settings */
-.permission-step { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border-soft); }
+[hidden] { display: none !important; }
+.permission-step { padding-top: 4px; }
 .permission-step h2, .account-settings h2 { margin: 0 0 8px; color: var(--text-strong); font: 600 20px var(--display); }
 .permission-step .muted { margin-bottom: 16px; }
 .permission-actions { display: grid; gap: 9px; }
 .permission-actions [type="file"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
 .photo-permission-button { cursor: pointer; }
 .account-settings { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.auth-switcher { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 4px; margin: 18px 0; border: 1px solid var(--border); border-radius: 9px; background: var(--card-soft); }
+.auth-tab { min-height: 35px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 10px; font-weight: 700; }
+.auth-tab.active { background: var(--card-raised); color: var(--cyan); box-shadow: var(--shadow); }
+.inline-button { padding: 0; border: 0; background: none; color: var(--cyan); text-decoration: underline; }
+.permission-modal { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 18px; }
+.permission-backdrop { position: absolute; inset: 0; background: rgba(3, 7, 13, .76); backdrop-filter: blur(7px); }
+.permission-dialog { position: relative; width: min(100%, 440px); padding: 27px; border: 1px solid var(--border); border-radius: 15px; background: var(--card); box-shadow: var(--shadow); }
+html[data-theme="light"] .permission-backdrop { background: rgba(30, 43, 60, .38); }
+.permission-dialog .brand-large { margin-bottom: 22px; }
+.permission-dialog .permission-step { padding-top: 18px; border-top: 1px solid var(--border-soft); }
 @media (max-width: 560px) { .account-settings { align-items: flex-start; flex-direction: column; } }

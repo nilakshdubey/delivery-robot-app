@@ -8,33 +8,40 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <section class="account-gate" id="account-gate" role="dialog" aria-modal="true" aria-labelledby="account-title" hidden>
+    <section class="account-gate" id="account-gate" aria-labelledby="account-title" hidden>
       <div class="account-card">
         <a class="brand brand-large" href="#" aria-label="Campus Courier">
           <span class="brand-mark">CC</span>
           <span><strong>Campus Courier</strong><small>ROVER CONSOLE</small></span>
         </a>
-        <p class="eyebrow">FIRST TIME HERE?</p>
-        <h1 id="account-title">Set up your account</h1>
-        <p class="muted">Choose a username to prepare deliveries and identify who created each job.</p>
+        <p class="eyebrow">WELCOME TO CAMPUS COURIER</p>
+        <h1 id="account-title">Your rover console</h1>
+        <p class="muted">Create a local account or log in to continue.</p>
+        <div class="auth-switcher" role="tablist" aria-label="Account access"><button id="create-tab" class="auth-tab active" type="button" role="tab" aria-selected="true">Create Account</button><button id="login-tab" class="auth-tab" type="button" role="tab" aria-selected="false">Log In</button></div>
         <form id="account-form" novalidate>
-          <label class="field" for="account-username">Username
+          <label class="field" for="account-username">@Username
             <input id="account-username" name="username" type="text" minlength="3" maxlength="20" autocomplete="username" placeholder="e.g. campus.rider" required />
           </label>
           <p class="field-hint">3–20 characters: letters, numbers, dots, underscores, or hyphens.</p>
-          <label class="field" for="account-display-name">Nickname
+          <label class="field" id="nickname-field" for="account-display-name">Nickname
             <input id="account-display-name" name="display_name" type="text" maxlength="40" autocomplete="name" placeholder="How should we greet you?" />
           </label>
           <p id="account-error" class="form-error" role="alert"></p>
-          <button class="button button-primary" type="submit">Continue <span aria-hidden="true">→</span></button>
+          <button class="button button-primary" id="auth-submit" type="submit">Create Account <span aria-hidden="true">→</span></button>
         </form>
-        <section id="permission-step" class="permission-step" hidden aria-live="polite">
+        <p id="auth-switch-hint" class="field-hint" hidden>No saved account with that username. <button id="switch-to-create" class="inline-button" type="button">Switch to Create Account</button></p>
+        <p class="account-footnote">Accounts are saved in this browser on this device.</p>
+      </div>
+    </section>
+    <section id="permission-modal" class="permission-modal" hidden>
+      <div class="permission-backdrop"></div><div class="permission-dialog" role="dialog" aria-modal="true" aria-labelledby="permission-title">
+          <a class="brand brand-large" href="#" aria-label="Campus Courier"><span class="brand-mark">CC</span><span><strong>Campus Courier</strong><small>ROVER CONSOLE</small></span></a>
+          <section id="permission-step" class="permission-step" aria-live="polite">
           <p class="eyebrow" id="permission-counter">STEP 1 OF 2</p>
           <h2 id="permission-title"></h2><p class="muted" id="permission-copy"></p>
           <div id="location-permission-actions" class="permission-actions" hidden><button id="allow-location" class="button button-primary" type="button">Allow Location</button><button id="skip-location" class="button button-secondary" type="button">Skip / Not Now</button></div>
           <div id="photos-permission-actions" class="permission-actions" hidden><label class="button button-primary photo-permission-button" for="onboarding-photo">Choose a Photo</label><input id="onboarding-photo" type="file" accept="image/*" /><button id="skip-photos" class="button button-secondary" type="button">Skip / Not Now</button><p id="onboarding-photo-name" class="field-hint"></p></div>
-        </section>
-        <p class="account-footnote">Your account stays in this browser on this device.</p>
+          </section>
       </div>
     </section>
 
