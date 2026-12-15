@@ -209,6 +209,28 @@ function showAccountGate() {
 
 function savePermissions() { try { localStorage.setItem(PERMISSIONS_KEY, JSON.stringify(permissionState)); } catch {} }
 function saveAccounts() { try { localStorage.setItem("campusCourier.accounts", JSON.stringify(savedAccounts)); return true; } catch { return false; } }
+function persistCurrentPermissions() {
+  if (!account) return;
+  account.permissions = permissionState;
+  account.photosPermission = permissionState.photos;
+  if (permissionState.locationContext) account.location_context = permissionState.locationContext;
+  savedAccounts[account.username] = account;
+  try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)); } catch {}
+  saveAccounts(); savePermissions(); refreshPermissionSummary();
+}
+function requestLocationForAction(onGranted) {
+  if (permissionState.location === "granted") { onGranted?.(); return; }
+  const allowed = window.confirm("You will only be able to pick a location if you allow this permission.");
+  if (!allowed) { permissionState.location = "skipped"; persistCurrentPermissions(); return; }
+  if (!navigator.geolocation) { permissionState.location = "denied"; persistCurrentPermissions(); return; }
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    permissionState.location = "granted";
+    permissionState.locationContext = { latitude: Number(coords.latitude.toFixed(5)), longitude: Number(coords.longitude.toFixed(5)) };
+    locationContext = permissionState.locationContext;
+    persistCurrentPermissions();
+    onGranted?.();
+  }, () => { permissionState.location = "denied"; persistCurrentPermissions(); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+}
 function selectAuthMode(mode) {
   authMode = mode;
   const create = mode === "create";
@@ -413,12 +435,12 @@ function drawMap() {
     label.textContent = point.name;
     group.append(label);
     group.addEventListener("click", () => {
-      if (!suppressWaypointClick) selectWaypoint(point.id);
+      if (!suppressWaypointClick) requestLocationForAction(() => selectWaypoint(point.id));
     });
     group.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        selectWaypoint(point.id);
+        requestLocationForAction(() => selectWaypoint(point.id));
       }
     });
     document.querySelector("#map-waypoints").append(group);
@@ -592,11 +614,7 @@ photoInput.addEventListener("change", () => {
   if (!photo || !account) return;
   permissionState.photos = "granted";
   permissionState.photoName = photo.name;
-  account.photosPermission = "granted";
-  account.permissions = permissionState;
-  savedAccounts[account.username] = account;
-  try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)); } catch {}
-  saveAccounts(); savePermissions(); refreshPermissionSummary();
+  persistCurrentPermissions();
 });
 document.querySelector("#remove-photo").addEventListener("click", () => {
   photoInput.value = "";
@@ -610,25 +628,40 @@ function updateCreateButton() {
 }
 pickupSelect.addEventListener("change", updateCreateButton);
 dropSelect.addEventListener("change", updateCreateButton);
+for (const select of [pickupSelect, dropSelect]) {
+  select.addEventListener("pointerdown", (event) => {
+    if (permissionState.location === "granted") return;
+    event.preventDefault();
+    requestLocationForAction();
+  });
+  select.addEventListener("keydown", (event) => {
+    if (permissionState.location === "granted" || ![" ", "ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
+    event.preventDefault();
+    requestLocationForAction();
+  });
+}
 document.querySelector("#recipient-name").addEventListener("input", updateCreateButton);
+
+uploadZone.addEventListener("click", (event) => {
+  if (permissionState.photos === "granted") return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!window.confirm("You would only be able to select an image if you allow this permission.")) {
+    permissionState.photos = "skipped";
+    persistCurrentPermissions();
+    return;
+  }
+  permissionState.photos = "granted";
+  persistCurrentPermissions();
+  photoInput.click();
+});
 
 document.querySelector("#location-button").addEventListener("click", () => {
   const status = document.querySelector("#location-status");
-  if (!navigator.geolocation) {
-    locationContext = null;
-    status.textContent = "Location is unavailable in this browser. Select campus waypoints manually.";
-    return;
-  }
   status.textContent = "Waiting for location permission…";
-  navigator.geolocation.getCurrentPosition(({ coords }) => {
-    locationContext = { latitude: Number(coords.latitude.toFixed(5)), longitude: Number(coords.longitude.toFixed(5)) };
+  requestLocationForAction(() => {
     status.textContent = `Shared for context: ${locationContext.latitude}, ${locationContext.longitude}. Choose campus waypoints manually.`;
-  }, (error) => {
-    locationContext = null;
-    status.textContent = error.code === error.PERMISSION_DENIED
-      ? "Location permission was denied. Manual campus waypoint selection is available."
-      : "Location could not be read. Manual campus waypoint selection is available.";
-  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+  });
 });
 
 async function attachReferencePhoto(deliveryId) {
