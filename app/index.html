@@ -5,11 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0B101B" />
     <title>Campus Courier · Rover Console</title>
+    <script>try { document.documentElement.dataset.theme = localStorage.getItem("campusCourier.theme") === "light" ? "light" : "dark"; } catch {}</script>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <section class="account-gate" id="account-gate" aria-labelledby="account-title" hidden>
       <div class="account-card">
+        <button class="theme-toggle gate-theme-toggle" data-theme-toggle type="button" aria-label="Switch to light mode"><span class="theme-icon" aria-hidden="true">☼</span><span class="theme-label">Light mode</span></button>
         <a class="brand brand-large" href="#" aria-label="Campus Courier">
           <span class="brand-mark">CC</span>
           <span><strong>Campus Courier</strong><small>ROVER CONSOLE</small></span>
@@ -35,6 +37,7 @@
     </section>
     <section id="permission-modal" class="permission-modal" hidden>
       <div class="permission-backdrop"></div><div class="permission-dialog" role="dialog" aria-modal="true" aria-labelledby="permission-title">
+          <button class="theme-toggle permission-theme-toggle" data-theme-toggle type="button" aria-label="Switch to light mode"><span class="theme-icon" aria-hidden="true">☼</span><span class="theme-label">Light mode</span></button>
           <a class="brand brand-large" href="#" aria-label="Campus Courier"><span class="brand-mark">CC</span><span><strong>Campus Courier</strong><small>ROVER CONSOLE</small></span></a>
           <section id="permission-step" class="permission-step" aria-live="polite">
           <p class="eyebrow" id="permission-counter">STEP 1 OF 2</p>
@@ -53,7 +56,7 @@
         </a>
         <div class="header-actions">
           <span class="connection"><span class="pulse" id="connection-pulse"></span><span id="connection-label">Connecting</span></span>
-          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light mode"><span id="theme-icon" aria-hidden="true">☼</span><span id="theme-label">Light mode</span></button>
+          <button class="theme-toggle" id="theme-toggle" data-theme-toggle type="button" aria-label="Switch to light mode"><span class="theme-icon" id="theme-icon" aria-hidden="true">☼</span><span class="theme-label" id="theme-label">Light mode</span></button>
           <div class="account-menu"><span class="account-avatar" id="account-avatar" aria-hidden="true">U</span><span id="account-handle">@username</span><button id="account-menu-button" class="account-button" type="button">Account &amp; permissions</button><button id="account-signout" class="account-button" type="button">Sign out</button></div>
         </div>
       </header>

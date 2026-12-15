@@ -186,9 +186,11 @@ function setTheme(theme) {
   document.documentElement.dataset.theme = selectedTheme;
   try { localStorage.setItem(THEME_KEY, selectedTheme); } catch { /* Theme still works for this page. */ }
   const light = selectedTheme === "light";
-  document.querySelector("#theme-label").textContent = light ? "Dark mode" : "Light mode";
-  document.querySelector("#theme-icon").textContent = light ? "◐" : "☼";
-  document.querySelector("#theme-toggle").setAttribute("aria-label", `Switch to ${light ? "dark" : "light"} mode`);
+  for (const toggle of document.querySelectorAll("[data-theme-toggle]")) {
+    toggle.querySelector(".theme-label").textContent = light ? "Dark mode" : "Light mode";
+    toggle.querySelector(".theme-icon").textContent = light ? "◐" : "☼";
+    toggle.setAttribute("aria-label", `Switch to ${light ? "dark" : "light"} mode`);
+  }
   document.querySelector('meta[name="theme-color"]').content = light ? "#F4F7FB" : "#0B101B";
 }
 
@@ -198,7 +200,7 @@ function loadTheme() {
   setTheme(saved);
 }
 
-document.querySelector("#theme-toggle").addEventListener("click", () => {
+for (const toggle of document.querySelectorAll("[data-theme-toggle]")) toggle.addEventListener("click", () => {
   setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 });
 

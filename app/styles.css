@@ -273,6 +273,7 @@ footer { display: flex; justify-content: space-between; padding: 22px 2px 28px; 
 .account-gate { position: fixed; z-index: 5; inset: 0; display: grid; place-items: center; overflow: auto; padding: 20px; background: rgba(5, 10, 18, .86); backdrop-filter: blur(9px); }
 html[data-theme="light"] .account-gate { background: rgba(220, 228, 239, .83); }
 .account-card { width: min(100%, 420px); padding: 29px; border: 1px solid var(--border); border-radius: 15px; background: var(--card); box-shadow: var(--shadow); }
+.gate-theme-toggle { display: flex; margin: 0 0 20px auto; }
 .brand-large { margin-bottom: 30px; }
 .account-card h1 { margin: 0 0 8px; color: var(--text-strong); font: 600 25px var(--display); }
 .account-card > .muted { margin-bottom: 22px; }
@@ -341,6 +342,7 @@ html[data-theme="light"] .account-gate { background: rgba(220, 228, 239, .83); }
 .permission-modal { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 18px; }
 .permission-backdrop { position: absolute; inset: 0; background: rgba(3, 7, 13, .76); backdrop-filter: blur(7px); }
 .permission-dialog { position: relative; width: min(100%, 440px); padding: 27px; border: 1px solid var(--border); border-radius: 15px; background: var(--card); box-shadow: var(--shadow); }
+.permission-theme-toggle { display: flex; margin: 0 0 18px auto; }
 html[data-theme="light"] .permission-backdrop { background: rgba(30, 43, 60, .38); }
 .permission-dialog .brand-large { margin-bottom: 22px; }
 .permission-dialog .permission-step { padding-top: 18px; border-top: 1px solid var(--border-soft); }
