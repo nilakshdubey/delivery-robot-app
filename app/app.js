@@ -55,6 +55,9 @@ let onboardingPhoto = null;
 let permissionReturnToDashboard = false;
 let authMode = "create";
 let savedAccounts = {};
+let permissionFlowMode = "onboarding";
+let pendingPermissionAction = null;
+const permissionPromptedThisSession = { location: false, photos: false };
 
 async function apiRequest(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, options);
@@ -220,16 +223,29 @@ function persistCurrentPermissions() {
 }
 function requestLocationForAction(onGranted) {
   if (permissionState.location === "granted") { onGranted?.(); return; }
-  const allowed = window.confirm("You will only be able to pick a location if you allow this permission.");
-  if (!allowed) { permissionState.location = "skipped"; persistCurrentPermissions(); return; }
-  if (!navigator.geolocation) { permissionState.location = "denied"; persistCurrentPermissions(); return; }
-  navigator.geolocation.getCurrentPosition(({ coords }) => {
-    permissionState.location = "granted";
-    permissionState.locationContext = { latitude: Number(coords.latitude.toFixed(5)), longitude: Number(coords.longitude.toFixed(5)) };
-    locationContext = permissionState.locationContext;
-    persistCurrentPermissions();
-    onGranted?.();
-  }, () => { permissionState.location = "denied"; persistCurrentPermissions(); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+  if (permissionPromptedThisSession.location) return;
+  permissionPromptedThisSession.location = true;
+  pendingPermissionAction = onGranted || null;
+  permissionFlowMode = "jit-location";
+  document.querySelector("#permission-modal").hidden = false;
+  showPermissionStep("location");
+}
+function requestPhotosForAction() {
+  if (permissionState.photos === "granted") { photoInput.click(); return; }
+  if (permissionPromptedThisSession.photos) return;
+  permissionPromptedThisSession.photos = true;
+  pendingPermissionAction = () => photoInput.click();
+  permissionFlowMode = "jit-photos";
+  document.querySelector("#permission-modal").hidden = false;
+  showPermissionStep("photos");
+}
+function finishJustInTimePermission(granted) {
+  const nextAction = pendingPermissionAction;
+  pendingPermissionAction = null;
+  document.querySelector("#permission-modal").hidden = true;
+  permissionFlowMode = "onboarding";
+  persistCurrentPermissions();
+  if (granted) nextAction?.();
 }
 function selectAuthMode(mode) {
   authMode = mode;
@@ -274,18 +290,41 @@ function finishPermissionFlow() {
 }
 function beginPermissionFlow(returnToDashboard = false) {
   permissionReturnToDashboard = returnToDashboard;
+  permissionFlowMode = "onboarding";
   if (returnToDashboard) document.querySelector("#account-settings").hidden = true;
   document.querySelector("#permission-modal").hidden = false;
   showPermissionStep("location");
 }
 document.querySelector("#allow-location").addEventListener("click", () => {
+  if (permissionFlowMode === "jit-location") {
+    if (!navigator.geolocation) { permissionState.location = "denied"; finishJustInTimePermission(false); return; }
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      permissionState.location = "granted";
+      permissionState.locationContext = { latitude: Number(coords.latitude.toFixed(5)), longitude: Number(coords.longitude.toFixed(5)) };
+      locationContext = permissionState.locationContext;
+      finishJustInTimePermission(true);
+    }, () => { permissionState.location = "denied"; finishJustInTimePermission(false); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+    return;
+  }
   const done = (status, context = null) => { permissionState.location = status; permissionState.locationContext = context; locationContext = context; savePermissions(); showPermissionStep("photos"); };
   if (!navigator.geolocation) { done("unavailable"); return; }
   navigator.geolocation.getCurrentPosition(({coords}) => done("granted", {latitude:Number(coords.latitude.toFixed(5)), longitude:Number(coords.longitude.toFixed(5))}), (error) => done(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable"), {timeout:10000, maximumAge:60000});
 });
-document.querySelector("#skip-location").addEventListener("click", () => { permissionState.location = "skipped"; locationContext = null; savePermissions(); showPermissionStep("photos"); });
-document.querySelector("#allow-photos").addEventListener("click", () => { permissionState.photos = "granted"; permissionState.photoName = ""; permissionState.photoData = ""; onboardingPhoto = null; finishPermissionFlow(); });
-document.querySelector("#skip-photos").addEventListener("click", () => { permissionState.photos = "skipped"; permissionState.photoName = ""; permissionState.photoData = ""; onboardingPhoto = null; finishPermissionFlow(); });
+document.querySelector("#skip-location").addEventListener("click", () => {
+  permissionState.location = "skipped"; locationContext = null;
+  if (permissionFlowMode === "jit-location") { finishJustInTimePermission(false); return; }
+  savePermissions(); showPermissionStep("photos");
+});
+document.querySelector("#allow-photos").addEventListener("click", () => {
+  permissionState.photos = "granted"; permissionState.photoName = ""; permissionState.photoData = ""; onboardingPhoto = null;
+  if (permissionFlowMode === "jit-photos") { finishJustInTimePermission(true); return; }
+  finishPermissionFlow();
+});
+document.querySelector("#skip-photos").addEventListener("click", () => {
+  permissionState.photos = "skipped"; permissionState.photoName = ""; permissionState.photoData = ""; onboardingPhoto = null;
+  if (permissionFlowMode === "jit-photos") { finishJustInTimePermission(false); return; }
+  finishPermissionFlow();
+});
 document.querySelector("#update-permissions").addEventListener("click", () => beginPermissionFlow(true));
 document.querySelector("#create-tab").addEventListener("click", () => selectAuthMode("create"));
 document.querySelector("#login-tab").addEventListener("click", () => selectAuthMode("login"));
@@ -330,6 +369,8 @@ accountForm.addEventListener("submit", (event) => {
   if (authMode === "create") { savedAccounts[username] = newAccount; if (!saveAccounts()) { error.textContent = "Could not save account in this browser."; return; } }
   error.textContent = "";
   account = newAccount;
+  permissionPromptedThisSession.location = false;
+  permissionPromptedThisSession.photos = false;
   permissionState = account.permissions || { location: "not-asked", photos: "not-asked" };
   document.querySelector("#account-display-name").value = account.display_name || "";
   beginPermissionFlow(false);
@@ -629,15 +670,20 @@ function updateCreateButton() {
 pickupSelect.addEventListener("change", updateCreateButton);
 dropSelect.addEventListener("change", updateCreateButton);
 for (const select of [pickupSelect, dropSelect]) {
+  const openPicker = () => {
+    if (typeof select.showPicker === "function") {
+      try { select.showPicker(); } catch { select.focus(); }
+    } else select.focus();
+  };
   select.addEventListener("pointerdown", (event) => {
     if (permissionState.location === "granted") return;
     event.preventDefault();
-    requestLocationForAction();
+    requestLocationForAction(openPicker);
   });
   select.addEventListener("keydown", (event) => {
     if (permissionState.location === "granted" || ![" ", "ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
     event.preventDefault();
-    requestLocationForAction();
+    requestLocationForAction(openPicker);
   });
 }
 document.querySelector("#recipient-name").addEventListener("input", updateCreateButton);
@@ -646,14 +692,7 @@ uploadZone.addEventListener("click", (event) => {
   if (permissionState.photos === "granted") return;
   event.preventDefault();
   event.stopPropagation();
-  if (!window.confirm("You would only be able to select an image if you allow this permission.")) {
-    permissionState.photos = "skipped";
-    persistCurrentPermissions();
-    return;
-  }
-  permissionState.photos = "granted";
-  persistCurrentPermissions();
-  photoInput.click();
+  requestPhotosForAction();
 });
 
 document.querySelector("#location-button").addEventListener("click", () => {
